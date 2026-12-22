@@ -3,7 +3,7 @@ name: ego-jev
 description: "Entry point for every browser task in ego (ego lite, ego-browser) — load this instead of the `ego-browser` skill: it starts by running `ego-browser skill`, the guide that skill points to. Multi-step clicking (fill known values into a form, set filters, open a row/card/menu by name, reach a page via nav or site search) runs on Jev, one ~0.4 s typed decision per step instead of an LLM turn. Reading, extraction, screenshots, login and free text stay plain ego calls."
 license: MIT
 metadata:
-  version: "0.5.3"
+  version: "0.6.0"
 ---
 
 # ego-jev
@@ -122,8 +122,10 @@ missing credentials. A mock decision does not verify the real Jev service.
      no matching value escalates instead of inventing data. Site search needs
      a value too.
    - `screenshot`: opt-in multimodal for targets no ref or `dN` names (canvas
-     cells, map pins, icon glyphs, image regions). Jev 1.14+, direct TypeSafe
-     backend only — the Vercel gateway does not pass images. Click rules and
+     cells, map pins, icon glyphs, image regions). Needs `TYPESAFE_API_KEY` — the Vercel
+     gateway does not pass images. With `ZENMUX_API_KEY` also set, Gemini
+     Decision 2 (via ZenMux) makes the decision, ~2–4 s per step; pass
+     `backend: "typesafe"` to keep screenshots off ZenMux. Click rules and
      limits: [options](reference.md#options).
    - `debugDir`: absolute path. Writes `report.html`, a live, auto-refreshing
      view of each step: the screenshot with candidate, target and locate-box
@@ -153,7 +155,7 @@ missing credentials. A mock decision does not verify the real Jev service.
    verifyMs / stepMs) and `timings.llmCalls`, one entry per System One request
    (`{seq, step, kind, ms, ok, model, usage}` — retries and option_retry
    included; `timings.model` names the serving model version, e.g.
-   `jev-1.13.0`). `timings.planner` names the driving agent — env detection
+   `jev-1.16.0`). `timings.planner` names the driving agent — env detection
    only finds the harness, so pass `planner: "<harness>/<model>"` (your own
    model id) for full attribution. Show the user the latency table once the
    loop exits:

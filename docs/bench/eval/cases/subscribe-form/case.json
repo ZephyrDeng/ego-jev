@@ -1,0 +1,18 @@
+{
+ "goal": "Subscribe with my email",
+ "values": {
+  "email": {
+   "value": "ada@example.com",
+   "hint": "email address"
+  }
+ },
+ "note": "Jev 1.16 clicked Subscribe with the email still empty; the field must be filled first",
+ "text": true,
+ "prior": [],
+ "expect": [
+  {
+   "type": "fill",
+   "sel": "@1"
+  }
+ ]
+}

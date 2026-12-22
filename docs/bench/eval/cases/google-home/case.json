@@ -7,6 +7,7 @@
   }
  },
  "note": "empty Google home: fill the query into the search box",
+ "text": true,
  "prior": [],
  "expect": [
   {

@@ -1,0 +1,45 @@
+{
+ "steps": [
+  {
+   "url": "data:text/html;charset=utf-8,%3C!doctype%20html%3E%3Chtml%3E%3Cbody%20style%3D%22font-family%3Asans-serif%3Bpadding%3A24px%22%3E%0A%20%20%3Ch3%3ENewsletter%3C%2Fh3%3E%0A%20%20%3Clabel%3EEmail%20%3Cinput%20type%3D%22email%22%20name%3D%22email%22%3E%3C%2Flabel%3E%20%3Cbutton%3ESubscribe%3C%2Fbutton%3E%0A%3C%2Fbody%3E%3C%2Fhtml%3E",
+   "snapshot": "[p1 \"data:text/html;charset=utf-8,<!doctype html><html><body style%3D\\\"font-family%...\"]\nroot\n  heading\n    text \"Newsletter\"\n  container\n    text \"Email\"\n    textbox [ref=1, loc=css:input[name=\"email\"]]\n  button [ref=2, loc=role:button[name=\"Subscribe\"]]\n    text \"Subscribe\"\n",
+   "evaluate": {
+    "dom": [
+     {
+      "idx": 0,
+      "tag": "button",
+      "role": "",
+      "name": "Subscribe",
+      "rect": {
+       "x": 230.328125,
+       "y": 97.9375,
+       "w": 75.28125,
+       "h": 21.5
+      }
+     }
+    ],
+    "prep": {
+     "w": 1200,
+     "h": 716,
+     "b64": "file:step-1.sent.jpg",
+     "bounds": [
+      {
+       "x": 78,
+       "y": 97.9375,
+       "w": 147,
+       "h": 21.5
+      },
+      null,
+      {
+       "x": 230.328125,
+       "y": 97.9375,
+       "w": 75.28125,
+       "h": 21.5
+      }
+     ]
+    }
+   },
+   "shot": "step-1.png"
+  }
+ ]
+}

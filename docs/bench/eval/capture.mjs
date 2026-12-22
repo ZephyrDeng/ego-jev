@@ -81,7 +81,7 @@ try {
       .replace(/([?&](?:sig|sxsrf|token|usg|ei|ved|iflsig)=)[^&"\\\s]+/gi, "$1redacted");
     await fs.writeFile(`${dir}/page.json`, redacted);
     await fs.writeFile(`${dir}/case.json`, JSON.stringify({
-      goal: c.goal, values: c.values, note: c.note, prior, expect: prev.expect ?? [],
+      goal: c.goal, values: c.values, note: c.note, text: c.text, prior, expect: prev.expect ?? [],
     }, null, 1));
     console.log(`captured ${c.name}: ${steps.length} step(s), ${prior.length} scripted`);
   }

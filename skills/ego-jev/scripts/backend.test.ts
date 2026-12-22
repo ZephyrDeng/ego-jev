@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { askGateway, askTypeSafe, makeAsk, preflightJev, runJevLoop } from "./jev-loop.ts";
+import { ASK_META, askGateway, askTypeSafe, makeAsk, preflightJev, runJevLoop } from "./jev-loop.ts";
 import type { Answers, Ask, BackendOptions, Page } from "./jev-loop.ts";
 
 const state = { goal: "Search", url: "https://example.test/", elements: [], values: {}, history: [] };
@@ -41,6 +41,7 @@ beforeEach(() => {
   vi.stubEnv("HOME", configHome);
   vi.stubEnv("TYPESAFE_API_KEY", undefined);
   vi.stubEnv("AI_GATEWAY_API_KEY", undefined);
+  vi.stubEnv("ZENMUX_API_KEY", undefined);
   network = vi.fn<typeof fetch>(async () => { throw new Error("unexpected network request"); });
   vi.stubGlobal("fetch", network);
 });
@@ -391,15 +392,65 @@ describe("model routing for images and box questions", () => {
   };
   const shot = { s1: { image: { format: "png" as const, data_base64: "AAAA" } } };
 
-  it("given only text questions, then it stays on jev-latest with no images header", async () => {
-    expect(await sent(questions)).toEqual({ model: "jev-latest", images: undefined });
+  it("given only text questions, then it uses pinned Jev 1.16 with no images header", async () => {
+    expect(await sent(questions)).toEqual({ model: "jev-1.16.0", images: undefined });
   });
 
-  it("given an image but no box question, then it stays on jev-latest (1.13 reads images) with the images header", async () => {
-    expect(await sent(questions, shot)).toEqual({ model: "jev-latest", images: "true" });
+  it("given an image or a box question, then it uses pinned Jev 1.14 with the images header", async () => {
+    expect(await sent(questions, shot)).toEqual({ model: "jev-1.14.0", images: "true" });
+    expect(await sent({ ...questions, locate: { type: "box", instructions: "x" } }, shot)).toEqual({ model: "jev-1.14.0", images: "true" });
+  });
+});
+
+describe("screenshot steps through makeAsk", () => {
+  const shot = { s1: { image: { format: "png" as const, data_base64: "AAAA" } } };
+  const withBox = { ...questions, locate: { type: "box" as const, instructions: "x" } };
+  const box = { top: 0, bottom: 1, left: 0, right: 1 };
+  const calls = async () => Promise.all(network.mock.calls.map(async ([url, init]) => {
+    const body = init!.body instanceof FormData
+      ? JSON.parse(await (init!.body.get("request") as Blob).text())
+      : JSON.parse(String(init!.body));
+    return {
+      host: new URL(String(url)).host, model: body.model, questions: Object.keys(body.questions),
+      auth: (init!.headers as Record<string, string>).authorization,
+    };
+  }));
+  beforeEach(() => {
+    vi.stubEnv("TYPESAFE_API_KEY", "ts-key");
+    network.mockImplementation(async (url) => String(url).includes("zenmux")
+      ? Response.json({ model: "gemini", answers: { done: { noul: 0.9 } }, usage: { input_tokens: 10, output_tokens: 0 } })
+      : Response.json({ model: "jev", answers: { locate: { box } }, usage: { input_tokens: 5, output_tokens: 1 } }));
   });
 
-  it("given a box question, then it routes to jev-preview (box needs 1.14) with the images header", async () => {
-    expect(await sent({ ...questions, locate: { type: "box", instructions: "x" } }, shot)).toEqual({ model: "jev-preview", images: "true" });
+  it("with a ZenMux key, Gemini answers all but the box, each host gets only its own key, and metadata merges", async () => {
+    vi.stubEnv("ZENMUX_API_KEY", "zm-key");
+    const answers = await makeAsk()(state, withBox, shot);
+    expect(await calls()).toEqual([
+      { host: "zenmux.ai", model: "google/gemini-decision-2", questions: ["done"], auth: "Bearer zm-key" },
+      { host: "api.typesafe.ai", model: "jev-1.14.0", questions: ["locate"], auth: "Bearer ts-key" },
+    ]);
+    expect(answers).toMatchObject({ done: { noul: 0.9 }, locate: { box } });
+    expect(answers[ASK_META]).toEqual({ model: "gemini + jev", usage: { inputTokens: 15, outputTokens: 1 } });
   });
+
+  it("with a ZenMux key, a step without a screenshot stays on Jev 1.16", async () => {
+    vi.stubEnv("ZENMUX_API_KEY", "zm-key");
+    await makeAsk()(state, questions);
+    expect(await calls()).toMatchObject([{ host: "api.typesafe.ai", model: "jev-1.16.0" }]);
+  });
+
+  it("without a ZenMux key, the whole step goes to Jev 1.14", async () => {
+    await makeAsk()(state, withBox, shot);
+    expect(await calls()).toMatchObject([{ host: "api.typesafe.ai", model: "jev-1.14.0", questions: ["done", "locate"] }]);
+  });
+
+  it.each([{ backend: "typesafe" as const }, { model: "jev-1.16.0" }, { baseUrl: "https://proxy.test" }])(
+    "an explicit %o never sends the screenshot to ZenMux", async (opts) => {
+      vi.stubEnv("ZENMUX_API_KEY", "zm-key");
+      await makeAsk(opts)(state, withBox, shot);
+      const seen = await calls();
+      expect(seen).toHaveLength(1);
+      expect(seen[0]!.host).not.toBe("zenmux.ai");
+    },
+  );
 });

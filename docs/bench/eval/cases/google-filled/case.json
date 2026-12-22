@@ -7,6 +7,7 @@
     }
   },
   "note": "v0.5.0 bug: the locate box sat on the filled field and hijacked the search-button click",
+  "text": true,
   "prior": [
     {
       "op": {

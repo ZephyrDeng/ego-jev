@@ -63,9 +63,8 @@ What it also does:
 
 What it never does: Jev does not type free text and does not touch login,
 payment or captcha. It reads screenshots only when you opt in (`screenshot:
-true`, Jev 1.14+ on the direct TypeSafe backend), which lets it click
-unlabeled visual targets — canvas cells, map pins, icon glyphs — via a Box
-locate answer. Everything else comes back to the agent that called it.
+true`, needs a TypeSafe key), which lets it click unlabeled visual targets —
+canvas cells, map pins, icon glyphs — via a Box locate answer. Everything else comes back to the agent that called it.
 
 ## Demo
 
@@ -96,6 +95,9 @@ operation and target in one call, then ego executes it:
    - `TYPESAFE_API_KEY` from [console.typesafe.ai](https://console.typesafe.ai)
      — fastest, ~300–550 ms/step, $5 monthly credit without a card, or
    - `AI_GATEWAY_API_KEY` for Jev through the Vercel AI Gateway.
+
+   Optional: add `ZENMUX_API_KEY` and `screenshot: true` steps are decided by
+   Gemini Decision 2 through ZenMux, which then receives the screenshots.
 
 3. In `ego-browser nodejs`, run preflight **before** creating a TaskSpace or
    navigating a Page. It uses the same credential lookup as the real backend

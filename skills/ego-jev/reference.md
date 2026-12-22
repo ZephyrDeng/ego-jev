@@ -55,11 +55,11 @@ explicit test task.
 | `debugDir` | off | absolute dir; writes `step-NN.png` + `report.html` (see [Debug report](#debug-report)). Without `screenshot` it still captures shots and bounds for the report, but Jev's input does not change |
 | `maxElements` | 120 | candidate cap (a11y refs first, DOM `dN` fills the rest) |
 | `snapshotOptions` | viewport | e.g. `{scope:"full_page"}` or `{scope:"subtree", root:"@12"}`; empty viewport auto-falls back to `full_page` |
-| `screenshot` | off | `true` sends each step's viewport screenshot as a `state` image plus a speculative `box` locate question in the same call (the `box` question needs Jev 1.14, so the default model switches to `jev-preview` while it rides along — Jev 1.13 reads images but has no `box`; direct TypeSafe backend only — gateway drops assets and `box`). Viewports over 1200 px on the long side are downscaled to JPEG in-page; elements gain a `pos` (center, % of viewport) to tell same-named controls apart. An `unlabeled` click target clicks the located point via `page.mouse`, or that candidate's DOM locator when the point falls inside its bounds (smallest hit wins). An explicit click id is re-pointed only onto a *same-named* candidate under the point (three "Edit" rows): the box marks what matches the goal, not what comes next, and on a filled search form it sits on the field while the next click is the submit button. Fill/select never follow the box. Needs `TypeSafe-Danger-Zone-Images`; images <280px on a side escalate. Costs ~50–90 ms capture + ~1.8–2.6K image tokens per step |
+| `screenshot` | off | `true` sends each step's viewport screenshot as a `state` image plus a speculative `box` locate question. With `ZENMUX_API_KEY` set, Gemini Decision 2 answers everything but the box and Jev 1.14 answers the box in parallel; otherwise Jev 1.14 answers both (see [Backend and keys](#backend-and-keys)). Needs a TypeSafe key — the gateway drops assets and `box`. Viewports over 1200 px on the long side are downscaled to JPEG in-page; elements gain a `pos` (center, % of viewport) to tell same-named controls apart. An `unlabeled` click target clicks the located point via `page.mouse`, or that candidate's DOM locator when the point falls inside its bounds (smallest hit wins). An explicit click id is re-pointed only onto a *same-named* candidate under the point (three "Edit" rows): the box marks what matches the goal, not what comes next, and on a filled search form it sits on the field while the next click is the submit button. Fill/select never follow the box. Needs `TypeSafe-Danger-Zone-Images`; images <280px on a side escalate. Costs ~50–90 ms capture + ~1.8–2.6K image tokens per step |
 | `minOpConfidence` / `minTargetConfidence` | 0.45 / 0.35 | below → escalate. Screenshot-mode exceptions: an `unlabeled` click skips the target gate, and a low-confidence click id with a visible locate box of confidence ≥0.5 follows the box instead of the id |
 | `doneThreshold` / `stuckThreshold` | 0.75 / 0.7 | noul triggers for done / blocked |
 | `guard` | pay/delete/upload/confirm regex (+ 中文) | matching targets escalate; `null` disables |
-| `backend` | `"auto"` | `"typesafe"` or `"gateway"` to force one |
+| `backend` | `"auto"` | `"typesafe"` or `"gateway"` to force one; `"typesafe"` also keeps screenshots off ZenMux |
 | `ask` | auto backend | inject `(state, questions) => answers` for tests/other backends; no built-in key required. An optional `ask.preflight()` owns that backend's configuration check |
 | `apiKey`, `baseUrl`, `gatewayBaseUrl`, `model`, `timeout` | — | backend overrides |
 | `record` | off | `true` or an object, see [Record](#record-opt-in) |
@@ -94,7 +94,7 @@ Every result carries `result.timings`, on all exit paths:
 | field | shape |
 | --- | --- |
 | `timings.totalMs` | wall time of the whole loop |
-| `timings.model` | the model(s) that served the calls — the served version (`jev-1.13.0`) when the backend reports it, else the configured alias (`typesafe-ai/jev`, `opts.model`) or `custom` for an injected `ask` |
+| `timings.model` | the model(s) that served the calls — the served version (`jev-1.13.0`) when the backend reports it, else the configured model (`opts.model` or the pinned default) or `custom` for an injected `ask` |
 | `timings.tokens` | summed `{input, output}` tokens across calls, when the backend reports `usage` |
 | `timings.planner` | the driving agent — `options.planner` verbatim, else the env-detected harness (model unknown unless passed) |
 | `timings.llmMs` / `timings.llmCalls` | summed Jev latency and one `{seq, step, kind, ms, ok, model, backend, usage}` per request — `kind` is `decide`, `decide-retry` or `option_retry` |
@@ -163,6 +163,21 @@ cached for the run. Explicit `backend: "typesafe"` / `"gateway"` keeps that
 route. Gateway lookup retains the `TYPESAFE_API_KEY` fallback, preferring
 `AI_GATEWAY_API_KEY` within each lookup tier.
 
+Models are pinned to versions, because TypeSafe's aliases move without notice:
+
+| step | model | key |
+| --- | --- | --- |
+| text (default) | `jev-1.16.0` | `TYPESAFE_API_KEY`, or the gateway's `typesafe-ai/jev-1.16.0` |
+| `screenshot`, decisions | `google/gemini-decision-2` via `https://zenmux.ai/api` | `ZENMUX_API_KEY` |
+| `screenshot`, box locate | `jev-1.14.0` (Gemini has no `box`; 1.16 boxes the wrong one of several same-named buttons) | `TYPESAFE_API_KEY` |
+| `screenshot` without a ZenMux key | `jev-1.14.0` for everything | `TYPESAFE_API_KEY` |
+
+The Gemini route sends page screenshots and element names to ZenMux as well as
+TypeSafe. An explicit `backend`, `model` or `baseUrl` turns it off and keeps
+every request on that route. `timings.model` shows what served a run. Re-run
+the [decision eval](https://github.com/ZephyrDeng/ego-jev/blob/main/docs/bench/README.md#decision-eval)
+before changing a pin.
+
 `screenshot` needs the typesafe backend: requests go multipart (a JSON
 `request` part plus one binary part per image `asset`) with the
 `TypeSafe-Danger-Zone-Images: true` header. On the gateway path an
@@ -174,8 +189,9 @@ boxes toward containers. `result.url` and the trace keep the raw URL.
 
 | backend | endpoint | measured per step |
 | --- | --- | --- |
-| `typesafe` | `POST https://api.typesafe.ai/v1/systemone`, model `jev-latest` (`jev-preview` when a `box` question is asked) | 300–550 ms (20–120 elements); +~230–300 ms for a ~1050×940 screenshot (probe measurement) |
-| `gateway` | `POST https://ai-gateway.vercel.sh/v4/ai/evaluation-model`, model `typesafe-ai/jev` | 500–1500 ms, intermittent 503 |
+| `typesafe` | `POST https://api.typesafe.ai/v1/systemone`, model `jev-1.16.0` (`jev-1.14.0` with a screenshot) | 300–550 ms (20–120 elements); +~230–300 ms for a ~1050×940 screenshot (probe measurement) |
+| Gemini Decision 2 (`screenshot` + ZenMux key) | `POST https://zenmux.ai/api/v1/systemone`, model `google/gemini-decision-2` | 2.2–3.9 s |
+| `gateway` | `POST https://ai-gateway.vercel.sh/v4/ai/evaluation-model`, model `typesafe-ai/jev-1.16.0` | 500–1500 ms, intermittent 503 |
 
 Browser-side cost is negligible (snapshot 8–18 ms, DOM walk ~1 ms); Jev
 latency scales with payload, so `target_fill`/`target_select` heads list only
